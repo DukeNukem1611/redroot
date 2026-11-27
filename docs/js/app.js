@@ -15,7 +15,7 @@ const fmtPct = d3.format(".0%");
 const params = new URLSearchParams(location.search);
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 
-let S = [], M = {}, IMP = [], HS = [], T = 0.3, byName = new Map();
+let S = [], M = {}, IMP = [], HS = [], FEAT = null, T = 0.3, byName = new Map();
 
 const badge = (code) => `<span class="badge${LIGHT_BADGE.has(code) ? " light" : ""}" style="background:${CAT[code] || "#ccc"}" title="${CAT_NAME[code] || code}">${code}</span>`;
 const spName = (s) => `<span class="sp-name">${esc(s.n)}</span><span class="sp-fam">${esc(s.f || "")}</span>`;
@@ -25,15 +25,16 @@ const pCell = (s) => s.p == null ? '<span class="note">n/a</span>' :
 function tileLayer() { return L.tileLayer(TILE_URL, { attribution: TILE_ATTR, maxZoom: 16 }); }
 
 /* ------------------------------------------------------------------ boot */
-Promise.all(["species", "metrics", "importance", "hotspots"].map((f) => fetch(`data/${f}.json`).then((r) => r.json())))
-  .then(([s, m, imp, hs]) => {
-    S = s; M = m; IMP = imp; HS = hs; T = m.screening_threshold;
+renderMath();
+Promise.all(["species", "metrics", "importance", "hotspots", "features"].map((f) => fetch(`data/${f}.json`).then((r) => r.json())))
+  .then(([s, m, imp, hs, feat]) => {
+    S = s; M = m; IMP = imp; HS = hs; FEAT = feat; T = m.screening_threshold;
     S.forEach((d) => byName.set(d.n, d));
     const shot = params.get("shot");
     if (shot) { document.body.classList.add("shot"); const el = document.getElementById(shot); if (el) el.classList.add("on"); }
     if (params.get("only") === "chart") document.body.classList.add("only-chart");
     renderStats(); renderFindings(); renderScatter(); renderHotspots(); setupPriority(); renderWatchlist();
-    setupExplorer(); renderValidation(); renderMethods();
+    setupExplorer(); renderValidation(); renderFeatures(); renderMethods();
     if (shot) window.scrollTo(0, 0);
     document.body.dataset.ready = "1";
   });
@@ -159,6 +160,7 @@ function setupPriority() {
   const cols = [
     { h: "#", num: true, v: (r, i) => i + 1 },
     { h: "Species", v: spName },
+    { h: "Priority", num: true, cls: "prio", v: (r) => `<span class="pval">${fmtP(r.pr)}</span><span class="sub">use pct. ${fmtPct(r.up)}</span>` },
     { h: "IUCN", v: (r) => badge(r.iu) },
     { h: "P(threatened)", v: pCell },
     { h: "Criterion B (prelim.)", v: (r) => esc(r.cb) },
@@ -173,7 +175,7 @@ function setupPriority() {
       && (reg === "any" || (reg === "nsc" ? d.nsc : d.end))
       && !($("#f-cult").checked && d.cult) && !($("#f-unk").checked && d.unk) && (!fam || d.f === fam))
       .map((d) => ({ ...d, pr: d.p * ((1 - w) + w * d.up) })).sort((a, b) => b.pr - a.pr);
-    $("#prio-count").textContent = `${rows.length} species, ranked by priority`;
+    $("#prio-count").innerHTML = `<b>${rows.length}</b> species, ranked by priority = P(threatened) × ((1 − ${w.toFixed(1)}) + ${w.toFixed(1)} × use percentile)`;
     makeTable($("#prio-table"), cols, rows, limit, goTo);
     $("#prio-more").hidden = rows.length <= limit;
   };
@@ -423,6 +425,112 @@ function renderCalibration() {
   });
   $("#calib-legend").innerHTML = `<span><i class="sw" style="background:#FBF9F4;border:2px solid #B4432E"></i>Raw score (ECE ${C.ece_raw.toFixed(3)})</span><span><i class="sw" style="background:#17251D"></i>Calibrated share (ECE ${C.ece_calibrated.toFixed(3)})</span>`;
   $("#calib-note").innerHTML = `Circle size = species per bin; the dashed line is perfect calibration. The model is trained with balanced class weights, so raw scores are a ranking, inflated at the top. An isotonic map, checked by family-grouped cross-fitting, turns a score into the share of similar assessed species that are threatened; the species cards report that share. At the screening threshold it is about ${fmtPct(C.share_threatened_at_threshold)}.`;
+}
+
+/* ------------------------------------------------------------------ equations (KaTeX) */
+function renderMath() {
+  if (!window.katex) { document.body.classList.add("no-katex"); return; }
+  document.querySelectorAll(".tex").forEach((el) => katex.render(el.textContent, el, { displayMode: true, throwOnError: false }));
+}
+
+/* ------------------------------------------------------------------ feature analysis */
+const FCOL = { t: "#B4432E", n: "#5F7F5B" };
+const fmtUnit = (u, v) => {
+  if (v == null || Number.isNaN(v)) return "n/a";
+  if (u === "km2") return (v >= 1e4 ? d3.format(".3~s")(v) : fmtInt(v)) + " km²";
+  if (u === "count") return v >= 1e4 ? d3.format(".3~s")(v) : d3.format(",.0f")(v);
+  if (u === "deg") return d3.format(".1f")(v) + "°";
+  if (u === "pct") return fmtPct(v);
+  if (u === "year") return d3.format("d")(v);
+  return d3.format(".2~f")(v);
+};
+const sepText = (f) => {
+  if (f.constant) return "Identical for every species, so it carries no information.";
+  const lo = f.auc < 0.5, s = lo ? 1 - f.auc : f.auc;
+  if (s < 0.55) return `Barely separates the groups on its own (AUC ${fmtP(f.auc)}).`;
+  return `In <b>${fmtPct(s)}</b> of threatened–safe pairs, the threatened plant has the <b>${lo ? "smaller" : "larger"}</b> value (AUC ${fmtP(f.auc)}).`;
+};
+
+function renderFeatures() {
+  if (!FEAT) return;
+  const F = FEAT, A = F.ablation, nn = F.n - F.n_threatened;
+  const nUsed = F.features.filter((f) => !f.constant).length;
+  $("#feat-lead").innerHTML = `How the model’s ${F.features.length} features differ between the <b>${fmtInt(F.n_threatened)}</b> threatened and <b>${fmtInt(nn)}</b> not-threatened species it is trained and validated on. Each feature is measured on its own here; the model combines them. ${F.features.length - nUsed ? `One feature, countries with records, came back empty from GBIF in this snapshot, so the model effectively uses ${nUsed}.` : ""}`;
+  const tiles = [
+    ["IUCN criterion-B rule", A.criterion_b, "Range-size thresholds only (EOO and AOO)"],
+    ["Model, range features only", A.range_only, `The 6 range-size features (± ${A.range_only_sd.toFixed(3)})`],
+    ["Model, all features", A.all, `Adds geography, sampling effort, life form and climate (± ${A.all_sd.toFixed(3)})`],
+  ];
+  const lo = 0.85, hi = 0.93;
+  $("#abl").innerHTML = `<h3>What the extra features add</h3><p class="note">ROC-AUC on held-out plant families. The axis starts at ${lo}.</p>` + tiles.map(([l, v, d], i) =>
+    `<div class="abl-row${i === 2 ? " best" : ""}"><div class="abl-l"><b>${l}</b><span>${d}</span></div><div class="abl-track"><div class="abl-fill" style="width:${Math.max(2, 100 * (v - lo) / (hi - lo))}%"></div></div><div class="abl-v">${v.toFixed(3)}</div></div>`).join("");
+
+  const byKey = new Map(F.features.map((f) => [f.key, f]));
+  const list = $("#feat-list");
+  list.innerHTML = F.groups.map(([g, gl]) => {
+    const fs = F.features.filter((f) => f.group === g).sort((a, b) => (b.constant ? -1 : Math.abs(b.auc - .5)) - (a.constant ? -1 : Math.abs(a.auc - .5)));
+    return `<div class="feat-group">${esc(gl)}</div>` + fs.map((f) => {
+      const a = f.auc ?? 0.5, left = Math.min(a, .5) * 100, w = Math.abs(a - .5) * 100;
+      return `<button type="button" class="feat-row${f.constant ? " off" : ""}" data-k="${f.key}" role="option" aria-selected="false">
+        <span class="fl">${esc(f.label)}</span>
+        <span class="fbar"><span class="mid"></span><span class="fill ${a < .5 ? "lo" : "hi"}" style="left:${left}%;width:${Math.max(.6, w)}%"></span></span>
+        <span class="fv">${f.constant ? "n/a" : fmtP(a)}</span></button>`;
+    }).join("");
+  }).join("");
+  const show = (k) => {
+    list.querySelectorAll(".feat-row").forEach((r) => { const on = r.dataset.k === k; r.classList.toggle("on", on); r.setAttribute("aria-selected", on); });
+    renderFeatureDetail(byKey.get(k));
+  };
+  list.addEventListener("click", (e) => { const r = e.target.closest(".feat-row"); if (r) show(r.dataset.k); });
+  show("log_eoo");
+}
+
+function renderFeatureDetail(f) {
+  const el = $("#feat-detail"), F = FEAT;
+  const gl = Object.fromEntries(F.groups)[f.group];
+  let stats = "";
+  if (f.unit === "bool") {
+    stats = `<div class="fstats"><div><span class="k" style="color:${FCOL.t}">Threatened</span><span class="v">${fmtPct(f.share[0])}</span><span class="s">have this trait</span></div>
+      <div><span class="k" style="color:${FCOL.n}">Not threatened</span><span class="v">${fmtPct(f.share[1])}</span><span class="s">have this trait</span></div></div>`;
+  } else {
+    stats = `<div class="fstats"><div><span class="k" style="color:${FCOL.t}">Threatened, median</span><span class="v">${fmtUnit(f.unit, f.median[0])}</span></div>
+      <div><span class="k" style="color:${FCOL.n}">Not threatened, median</span><span class="v">${fmtUnit(f.unit, f.median[1])}</span></div></div>`;
+  }
+  el.innerHTML = `<p class="kicker">${esc(gl)}</p><h3>${esc(f.label)}</h3><p>${esc(f.desc)}</p>${stats}
+    <p class="fsep">${sepText(f)}</p>
+    <div id="feat-chart" class="chart feat-chart"></div><div class="legend"><span><i class="sw" style="background:${FCOL.t}"></i>Threatened (${fmtInt(F.n_threatened)})</span><span><i class="sw" style="background:${FCOL.n}"></i>Not threatened (${fmtInt(F.n - F.n_threatened)})</span></div>
+    <p class="note">Permutation importance in the trained model: <b>${f.importance.toFixed(4)}</b> ± ${f.importance_sd.toFixed(4)}${f.n_missing ? ` · ${f.n_missing} species without a value` : ""}.</p>`;
+  const c = $("#feat-chart");
+  if (f.constant) { c.innerHTML = `<p class="note">No distribution to show: every species has the same value.</p>`; c.classList.add("empty"); return; }
+  const W = c.clientWidth || 520, H = c.clientHeight || 260, m = { t: 12, r: 12, b: 40, l: 48 };
+  const svg = d3.select(c).append("svg").attr("viewBox", `0 0 ${W} ${H}`);
+  if (f.unit === "bool") {
+    const y = d3.scaleBand().domain(["t", "n"]).range([m.t, H - m.b]).padding(.35), x = d3.scaleLinear().domain([0, 1]).range([m.l + 60, W - m.r]);
+    svg.append("g").attr("class", "axis").attr("transform", `translate(0,${H - m.b})`).call(d3.axisBottom(x).ticks(5, ".0%"));
+    [["t", f.share[0], "Threatened"], ["n", f.share[1], "Not threatened"]].forEach(([k, v, l]) => {
+      svg.append("rect").attr("x", x(0)).attr("y", y(k)).attr("width", x(v) - x(0)).attr("height", y.bandwidth()).attr("rx", 4).attr("fill", FCOL[k]);
+      svg.append("text").attr("class", "axis-label").attr("x", x(0) - 8).attr("y", y(k) + y.bandwidth() / 2 + 4).attr("text-anchor", "end").text(l);
+    });
+    return;
+  }
+  const e = f.edges, bins = e.slice(0, -1).map((a, i) => ({ a, b: e[i + 1], t: f.hist[0][i], n: f.hist[1][i] }));
+  const x = d3.scaleLinear().domain([e[0], e[e.length - 1]]).range([m.l, W - m.r]);
+  const y = d3.scaleLinear().domain([0, d3.max(bins, (d) => Math.max(d.t, d.n))]).range([H - m.b, m.t]).nice();
+  const tick = (v) => fmtUnit(f.unit === "km2" ? "count" : f.unit, f.log ? Math.round(Math.pow(10, v) - 1) : v);
+  svg.append("g").attr("class", "grid").attr("transform", `translate(${m.l},0)`).call(d3.axisLeft(y).ticks(4).tickSize(-(W - m.l - m.r)).tickFormat("")).call((g) => g.select(".domain").remove());
+  // log features are log10(1 + x): put ticks at round raw values (0, 10, 100, 1k, ...)
+  const ax = d3.axisBottom(x).tickFormat(tick);
+  if (f.log) {
+    const raw = [0, ...d3.range(0, 10).map((k) => Math.pow(10, k))].map((r) => Math.log10(1 + r)).filter((v) => v >= e[0] && v <= e[e.length - 1]);
+    ax.tickValues(raw.length > 7 ? raw.filter((_, i) => i % 2 === 0) : raw);
+  } else ax.ticks(6);
+  svg.append("g").attr("class", "axis").attr("transform", `translate(0,${H - m.b})`).call(ax);
+  svg.append("g").attr("class", "axis").attr("transform", `translate(${m.l},0)`).call(d3.axisLeft(y).ticks(4, ".0%"));
+  svg.append("text").attr("class", "axis-label").attr("x", W - m.r).attr("y", H - 6).attr("text-anchor", "end")
+    .text(`${f.label}${f.unit === "km2" ? " (km²)" : ""}${f.log ? ", log scale" : ""} →`);
+  ["n", "t"].forEach((k) => svg.append("path").datum(bins).attr("fill", FCOL[k]).attr("fill-opacity", .28).attr("stroke", FCOL[k]).attr("stroke-width", 2)
+    .attr("d", d3.area().curve(d3.curveStepAfter).x((d) => x(d.a)).y0(y(0)).y1((d) => y(d[k]))
+      (bins.concat([{ ...bins[bins.length - 1], a: e[e.length - 1] }]))));
 }
 
 /* ------------------------------------------------------------------ methods */

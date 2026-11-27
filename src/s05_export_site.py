@@ -7,6 +7,9 @@ Outputs (docs/data/):
   hotspots.json     0.5-degree cells where unassessed, screened-threatened species occur
   points/<key>.json native-range grid cells per species, [lat, lon, records, last_year]
                     (display only; capped at 1,500 cells by random sample)
+  features.json     feature analysis on the 1,619 training species: per-feature separation of
+                    threatened vs not threatened (univariate ROC-AUC), class medians, histograms,
+                    permutation importance, and the range-only ablation
 """
 from __future__ import annotations
 
@@ -14,8 +17,10 @@ import json
 
 import numpy as np
 import pandas as pd
+from sklearn.metrics import roc_auc_score
 
 from common import INTERIM, PROCESSED, ROOT
+from s04_model import FEATURES, LIFEFORMS, prepare
 
 SITE = ROOT / "docs" / "data"
 MAX_CELLS = 1500
@@ -43,6 +48,73 @@ def clean(v):
     if isinstance(v, (np.bool_,)):
         return bool(v)
     return v
+
+
+# feature -> (group, label, description, raw column for display, unit)
+FEATURE_INFO = {
+    "log_eoo": ("range", "Extent of occurrence", "Area of the smallest convex polygon drawn around all native-range records.", "eoo_km2", "km2"),
+    "log_aoo": ("range", "Area of occupancy", "Occupied grid cells × 4 km², a lower bound on the area the plant actually occupies.", "aoo_km2", "km2"),
+    "log_cells_10km": ("range", "Occupied 10 km cells", "Number of 10 × 10 km equal-area cells holding at least one record.", "n_cells_10km", "count"),
+    "log_cells_50km": ("range", "Occupied 50 km cells", "Number of 50 × 50 km equal-area cells holding at least one record.", "n_cells_50km", "count"),
+    "lat_range": ("range", "Latitudinal span", "Distance between the northernmost and southernmost records.", "lat_range", "deg"),
+    "lon_range": ("range", "Longitudinal span", "Distance between the easternmost and westernmost records.", "lon_range", "deg"),
+    "abs_lat_median": ("geo", "Distance from the equator", "Median absolute latitude of the records.", "abs_lat_median", "deg"),
+    "lat_median": ("geo", "Latitude", "Median latitude of the records.", "lat_median", "deg"),
+    "lon_median": ("geo", "Longitude", "Median longitude of the records.", "lon_median", "deg"),
+    "log_native_l3": ("geo", "Native botanical countries", "Number of TDWG level-3 regions in the native range (Kew WCVP).", "n_native_l3", "count"),
+    "endemic_indian_subcontinent": ("geo", "Endemic to the Indian subcontinent", "The whole native range lies inside TDWG region 40.", None, "bool"),
+    "log_gbif_count": ("sampling", "GBIF records", "All GBIF occurrence records of the species, anywhere in the world.", "gbif_count", "count"),
+    "log_n_native": ("sampling", "Native-range records", "Records that fall inside the native range.", "n_native", "count"),
+    "frac_native": ("sampling", "Share of records in native range", "Native-range records ÷ all gridded records. Low values mean mostly cultivated or introduced records.", "frac_native", "pct"),
+    "frac_since_2000": ("sampling", "Share of records since 2000", "Among dated native-range records.", "frac_since_2000", "pct"),
+    "frac_specimen": ("sampling", "Share of herbarium specimens", "Preserved specimens as a share of all GBIF records, against field observations.", "frac_specimen", "pct"),
+    "last_year": ("sampling", "Most recent record", "Year of the latest native-range record.", "last_year", "year"),
+    "n_countries_gbif": ("sampling", "Countries with records", "Countries with GBIF records. GBIF returned no country facet in this snapshot, so the value is 0 for every species and the model cannot use it.", "n_countries_gbif", "count"),
+    "frac_cells_single_record": ("sampling", "Cells with a single record", "Share of occupied cells with only one record, a sign of sparse sampling.", "frac_cells_single_record", "pct"),
+    **{f"life_{l}": ("life", f"Life form: {l}", f"Kew WCVP describes the species as {'an' if l[0] in 'aeiou' else 'a'} {l}.", None, "bool") for l in LIFEFORMS},
+    "climate_tropical": ("climate", "Climate: tropical", "Kew WCVP climate zone includes tropical.", None, "bool"),
+    "climate_temperate": ("climate", "Climate: temperate", "Kew WCVP climate zone includes temperate.", None, "bool"),
+    "climate_subalpine": ("climate", "Climate: subalpine or montane", "Kew WCVP climate zone includes subalpine, alpine or montane.", None, "bool"),
+}
+GROUPS = [("range", "Range size"), ("geo", "Geography"), ("sampling", "Sampling effort and recency"),
+          ("life", "Life form"), ("climate", "Climate")]
+
+
+def export_features(m: dict):
+    """Feature analysis on the training species (the same 1,619 the model is validated on)."""
+    lab = pd.read_csv(PROCESSED / "oof_predictions.csv")[["speciesKey", "threatened"]] \
+        .merge(prepare(pd.read_csv(PROCESSED / "features.csv")), on="speciesKey", how="left")
+    y = lab["threatened"].values
+    imp = pd.read_csv(PROCESSED / "importance.csv").set_index("feature")
+    out = []
+    for f in FEATURES:
+        group, label, desc, raw, unit = FEATURE_INFO[f]
+        x = lab[f].astype(float)
+        ok = x.notna().values
+        const = x[ok].nunique() <= 1
+        rec = {"key": f, "group": group, "label": label, "desc": desc, "unit": unit, "constant": bool(const),
+               "n_missing": int((~ok).sum()),
+               "auc": None if const else round(float(roc_auc_score(y[ok], x[ok])), 4),
+               "importance": round(float(imp.loc[f, "importance"]), 5), "importance_sd": round(float(imp.loc[f, "sd"]), 5)}
+        if unit == "bool":
+            rec["share"] = [round(float(x[ok & (y == c)].mean()), 4) for c in (1, 0)]
+        else:
+            r = lab[raw].astype(float)
+            rec["median"] = [round(float(r[(y == c) & r.notna().values].median()), 4) for c in (1, 0)]
+            if not const:
+                lo, hi = np.nanpercentile(x, [1, 99])
+                edges = np.linspace(lo, hi, 21)
+                xc = np.clip(x[ok], lo, hi)
+                rec["log"] = f.startswith("log_")
+                rec["edges"] = [round(float(e), 4) for e in edges]
+                rec["hist"] = [[round(float(v), 4) for v in np.histogram(xc[y[ok] == c], edges)[0] / max(1, (y[ok] == c).sum())]
+                               for c in (1, 0)]
+        out.append(rec)
+    payload = {"n": int(len(lab)), "n_threatened": int(y.sum()), "groups": GROUPS, "features": out,
+               "ablation": {"range_only": m["range_only_auc_mean"], "range_only_sd": m["range_only_auc_sd"],
+                            "all": m["ml_all"]["roc_auc"], "all_sd": m["ml_all_sd"]["roc_auc"],
+                            "criterion_b": m["baseline_all"]["roc_auc"]}}
+    (SITE / "features.json").write_text(json.dumps(payload, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
 
 
 def main():
@@ -92,6 +164,8 @@ def main():
     hs = hp.groupby(["cy", "cx"])["speciesKey"].agg(lambda s: sorted({names[k] for k in s})).reset_index()
     hs = [[r.cy, r.cx, r.speciesKey] for r in hs.itertuples()]
     (SITE / "hotspots.json").write_text(json.dumps(hs, separators=(",", ":")))
+
+    export_features(m)
 
     size = sum(f.stat().st_size for f in SITE.rglob("*") if f.is_file()) / 1e6
     print(f"{len(recs)} species, {len(hs)} hotspot cells, site data {size:.1f} MB")

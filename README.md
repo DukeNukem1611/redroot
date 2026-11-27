@@ -176,17 +176,20 @@ Dr. Duke's ethnobotany (CC0) ──► 1,319 medicinal species used in South Asi
 Every step is documented in [docs/methods.md](docs/methods.md), which the website also renders.
 
 ## The website
-A static site in `docs/`, built with HTML, CSS and JavaScript, Leaflet maps and D3 charts. It has no backend and no build step: everything is read from `docs/data/*.json`, which `src/s05_export_site.py` exports. GitHub Pages serves it at **https://dukenukem1611.github.io/redroot/**.
+A static site in `docs/`, built with HTML, CSS and JavaScript, Leaflet maps, D3 charts and KaTeX equations. It has no backend and no build step: everything is read from `docs/data/*.json`, which `src/s05_export_site.py` exports. GitHub Pages serves it at **https://dukenukem1611.github.io/redroot/**.
 
 | Section | What you can do |
 |---|---|
 | **Hero** | headline numbers |
-| **Findings** | the two findings and the interactive range-vs-demand chart (hover for species names) |
-| **Map** | hotspots of unassessed, likely-threatened species on half-degree cells; click a cell to list its species |
-| **Priority list** | filter by native region (subcontinent / endemic / any), minimum P, medicinal-importance weight and family; hide cultivated or unknown-range species; download as CSV |
-| **Watchlist** | the harvest watchlist with recorded uses; download as CSV |
+| **Priority list** | each species' priority score and use percentile next to its P(threatened), so the ranking is visible; filter by native region (subcontinent / endemic / any), minimum P, medicinal-importance weight and family; hide cultivated or unknown-range species; download as CSV |
 | **Species** | look up any of the 1,319 plants: IUCN status and where it came from, P(threatened) with uncertainty and the calibrated share threatened, the four factors that drive its score, range metrics, recorded uses, flags, and an occurrence map coloured by the year of the latest record. **Print assessor sheet** gives a one-page summary per species |
-| **Validation** | metrics against the baseline, confusion matrices, feature importance, how many threatened species each ranking finds, and a calibration chart |
+| **Validation** | metrics against the baseline, confusion matrices, how many threatened species each ranking finds, and a calibration chart |
+| **Watchlist** | the harvest watchlist with recorded uses; download as CSV |
+| **Map** | hotspots of unassessed, likely-threatened species on half-degree cells; click a cell to list its species |
+| **Pipeline** | the six pipeline steps as a diagram, from the five source datasets to the outputs, with each step's key count and a link to its script |
+| **Maths** | every equation the pipeline uses (labels, EOO and AOO, the criterion-B rule, the boosted-tree model and its class weights, ensemble band, SHAP, family-grouped validation, AUC, threshold, yield, permutation importance, calibration and the priority score), each explained in plain words |
+| **Features** | what the extra features add over range size (AUC 0.884 → 0.894 → 0.912), how well each of the 30 features separates threatened from non-threatened species on its own (click one for its distribution and class medians), and the model's permutation importance |
+| **Findings** | the two findings and the interactive range-vs-demand chart (hover for species names) |
 | **Methods** | the full method, limitations and responsible-use notes |
 
 You can link straight to a species: `https://dukenukem1611.github.io/redroot/?species=Nardostachys%20jatamansi#explorer`

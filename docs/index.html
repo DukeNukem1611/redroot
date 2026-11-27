@@ -14,6 +14,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:ital,wght@0,400;0,500;0,600;1,400&family=Source+Serif+4:ital,opsz,wght@0,8..60,400..700;1,8..60,400&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
 <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
@@ -21,12 +22,15 @@
 <header class="topbar">
   <a class="brand" href="#hero"><img src="img/logo_lockup.png" alt="RedRoot"></a>
   <nav>
-    <a href="#findings">Findings</a>
-    <a href="#hotspots">Map</a>
     <a href="#priority">Priority list</a>
-    <a href="#watchlist">Watchlist</a>
     <a href="#explorer">Species</a>
     <a href="#validation">Validation</a>
+    <a href="#watchlist">Watchlist</a>
+    <a href="#hotspots">Map</a>
+    <a href="#pipeline">Pipeline</a>
+    <a href="#equations">Maths</a>
+    <a href="#features">Features</a>
+    <a href="#findings">Findings</a>
     <a href="#methods">Methods</a>
   </nav>
   <a class="btn btn-ghost" href="https://github.com/DukeNukem1611/redroot" target="_blank" rel="noopener">GitHub</a>
@@ -42,7 +46,7 @@
       <p class="lead">RedRoot joins five open datasets with a model validated on plant families it never saw, to show which of <b>1,319</b> medicinal plants most urgently need an IUCN Red List assessment.</p>
       <div class="cta">
         <a class="btn btn-red" href="#priority">Explore the priority list</a>
-        <a class="btn btn-outline" href="#findings">Read the findings</a>
+        <a class="btn btn-outline" href="#validation">See how it was validated</a>
       </div>
     </div>
     <img class="hero-logo" src="img/logo_lockup_on_dark.png" alt="RedRoot logo: a medicinal plant with its roots, one root highlighted in red">
@@ -50,50 +54,8 @@
   <div class="wrap stats" id="stats"></div>
 </section>
 
-<!-- ============================================================ FINDINGS -->
-<section id="findings">
-  <div class="wrap">
-    <p class="eyebrow">Findings</p>
-    <h2>Two things the data revealed</h2>
-    <div class="grid-2">
-      <article class="card">
-        <p class="kicker">Finding 1 · data quality</p>
-        <h3>Synonyms hide threatened plants</h3>
-        <p>GBIF attaches IUCN categories to the name IUCN used. When GBIF calls that name a synonym, the plant shows up as “Not Evaluated”. Kuth is Critically Endangered as <i>Aucklandia costus</i>, but GBIF’s accepted <i>Dolomiaea costus</i> returns nothing.</p>
-        <div class="figrow" id="f1-figs"></div>
-        <p class="note">Status is transferred only from <b>homotypic</b> synonyms. A naive rule would make ashwagandha Critically Endangered via <i>Withania chevalieri</i>, a Cape Verde endemic. That candidate and 21 others are rejected and logged.</p>
-      </article>
-      <article class="card card-red">
-        <p class="kicker">Finding 2 · the blind spot</p>
-        <h3>Range-based screening misses the plants we harvest most</h3>
-        <p id="f2-text"></p>
-        <div class="figrow" id="f2-figs"></div>
-        <p class="note" id="f2-note"></p>
-      </article>
-    </div>
-    <figure class="chart-card">
-      <figcaption>
-        <h3>Range size vs medicinal demand</h3>
-        <p>Each dot is a medicinal species. Threatened species that the model catches are mostly narrow-range endemics with few recorded uses. The ones it misses are widespread and heavily used.</p>
-      </figcaption>
-      <div id="scatter" class="chart"></div>
-      <div class="legend" id="scatter-legend"></div>
-    </figure>
-  </div>
-</section>
-
-<!-- ============================================================ HOTSPOTS -->
-<section id="hotspots" class="sand">
-  <div class="wrap">
-    <p class="eyebrow">Where to look</p>
-    <h2>Hotspots of unassessed, likely-threatened plants</h2>
-    <p class="section-lead">Half-degree cells with native-range records of the <span id="hs-n"></span> unassessed species the model screens as likely threatened. Larger circles hold more species. Click a cell to see which.</p>
-    <div id="hotmap" class="map map-tall"></div>
-  </div>
-</section>
-
 <!-- ============================================================ PRIORITY -->
-<section id="priority">
+<section id="priority" class="sand">
   <div class="wrap">
     <p class="eyebrow">For assessors</p>
     <h2>Priority list</h2>
@@ -126,18 +88,6 @@
   </div>
 </section>
 
-<!-- ============================================================ WATCHLIST -->
-<section id="watchlist" class="sand">
-  <div class="wrap">
-    <p class="eyebrow">For trade monitoring</p>
-    <h2>Harvest watchlist</h2>
-    <p class="section-lead" id="wl-lead"></p>
-    <div class="table-head"><span id="wl-count"></span><button class="btn btn-small" id="wl-csv">Download CSV</button></div>
-    <div class="table-wrap"><table class="data" id="wl-table"></table></div>
-    <button class="btn btn-small btn-more" id="wl-more">Show more</button>
-  </div>
-</section>
-
 <!-- ============================================================ EXPLORER -->
 <section id="explorer">
   <div class="wrap">
@@ -166,7 +116,6 @@
     <div class="grid-val">
       <div class="card"><h3>Model vs the standard rule</h3><table class="metrics" id="val-table"></table><p class="note" id="val-note"></p></div>
       <div class="card"><h3>Out-of-fold predictions</h3><div class="cm-row" id="cms"></div></div>
-      <div class="card"><h3>What the model relies on</h3><div id="imp" class="bars"></div><p class="note">Permutation importance: the drop in ROC-AUC on held-out families when each feature is shuffled.</p></div>
     </div>
     <div class="grid-2 val-extra">
       <div class="card"><h3>How many threatened species would assessors find?</h3>
@@ -175,6 +124,223 @@
       <div class="card"><h3>Can the score be read as a probability?</h3>
         <div id="calib" class="chart chart-sm"></div><div class="legend" id="calib-legend"></div><p class="note" id="calib-note"></p></div>
     </div>
+  </div>
+</section>
+
+<!-- ============================================================ WATCHLIST -->
+<section id="watchlist">
+  <div class="wrap">
+    <p class="eyebrow">For trade monitoring</p>
+    <h2>Harvest watchlist</h2>
+    <p class="section-lead" id="wl-lead"></p>
+    <div class="table-head"><span id="wl-count"></span><button class="btn btn-small" id="wl-csv">Download CSV</button></div>
+    <div class="table-wrap"><table class="data" id="wl-table"></table></div>
+    <button class="btn btn-small btn-more" id="wl-more">Show more</button>
+  </div>
+</section>
+
+<!-- ============================================================ HOTSPOTS -->
+<section id="hotspots" class="sand">
+  <div class="wrap">
+    <p class="eyebrow">Where to look</p>
+    <h2>Hotspots of unassessed, likely-threatened plants</h2>
+    <p class="section-lead">Half-degree cells with native-range records of the <span id="hs-n"></span> unassessed species the model screens as likely threatened. Larger circles hold more species. Click a cell to see which.</p>
+    <div id="hotmap" class="map map-tall"></div>
+  </div>
+</section>
+
+<!-- ============================================================ PIPELINE -->
+<section id="pipeline">
+  <div class="wrap">
+    <p class="eyebrow">Pipeline</p>
+    <h2>From raw records to ranked lists</h2>
+    <p class="section-lead">Six Python scripts, run in order, turn five open datasets into everything on this page. Each step writes its output to disk and logs every decision, and the whole pipeline rebuilds from scratch in about an hour with free public APIs and no keys.</p>
+    <div class="sources">
+      <div class="src"><b>Dr. Duke’s</b><span>USDA · which plants are medicinal</span></div>
+      <div class="src"><b>GBIF Backbone</b><span>names and synonyms</span></div>
+      <div class="src"><b>GBIF occurrences</b><span>where each plant was recorded</span></div>
+      <div class="src"><b>IUCN Red List</b><span>official categories (labels)</span></div>
+      <div class="src"><b>Kew WCVP + TDWG</b><span>native range, life form, climate</span></div>
+    </div>
+    <div class="feed" aria-hidden="true"></div>
+    <ol class="flow">
+      <li class="stage">
+        <span class="step">01</span><h3>Download</h3>
+        <p>Fetch Dr. Duke’s tables, Kew’s checklist and the TDWG botanical-country outlines (~150 MB).</p>
+        <div class="out">82,873 use records</div>
+        <a class="code" href="https://github.com/DukeNukem1611/redroot/blob/main/src/s00_download.py" target="_blank" rel="noopener">s00_download.py</a>
+      </li>
+      <li class="stage">
+        <span class="step">02</span><h3>Species list</h3>
+        <p>Keep plants with South Asian medicinal uses and match each name strictly to the GBIF Backbone (confidence ≥ 90). A second list adds every IUCN-assessed plant of the region for training.</p>
+        <div class="out">1,560 names → 1,319 species</div>
+        <a class="code" href="https://github.com/DukeNukem1611/redroot/blob/main/src/s01_species.py" target="_blank" rel="noopener">s01_species.py · s01b</a>
+      </li>
+      <li class="stage">
+        <span class="step">03</span><h3>Records and labels</h3>
+        <p>Gridded GBIF records (~2.4 km cells, no fossils or garden specimens) and each species’ IUCN category. Statuses hidden behind synonyms are recovered, only from the same taxon.</p>
+        <div class="out">~20M records · 45 statuses recovered</div>
+        <a class="code" href="https://github.com/DukeNukem1611/redroot/blob/main/src/s02_gbif.py" target="_blank" rel="noopener">s02_gbif.py · s02b</a>
+      </li>
+      <li class="stage">
+        <span class="step">04</span><h3>Native range and features</h3>
+        <p>Drop every grid cell outside the plant’s native botanical countries, so cultivated records don’t inflate its range. Then compute range, geography, sampling and biology features.</p>
+        <div class="out">30 features per species</div>
+        <a class="code" href="https://github.com/DukeNukem1611/redroot/blob/main/src/s03_features.py" target="_blank" rel="noopener">s03_features.py</a>
+      </li>
+      <li class="stage">
+        <span class="step">05</span><h3>Model</h3>
+        <p>Gradient-boosted trees, validated on held-out plant families (5 folds × 5 seeds). Threshold, calibration, a 25-model ensemble for uncertainty, and SHAP explanations.</p>
+        <div class="out">1,619 training species · AUC 0.912</div>
+        <a class="code" href="https://github.com/DukeNukem1611/redroot/blob/main/src/s04_model.py" target="_blank" rel="noopener">s04_model.py</a>
+      </li>
+      <li class="stage stage-out">
+        <span class="step">06</span><h3>Outputs</h3>
+        <p>Ranked lists, species cards, hotspots and this feature analysis, exported as JSON for this static site.</p>
+        <div class="out">103 priority · 51 watchlist · 1,319 cards</div>
+        <a class="code" href="https://github.com/DukeNukem1611/redroot/blob/main/src/s05_export_site.py" target="_blank" rel="noopener">s05_export_site.py</a>
+      </li>
+    </ol>
+  </div>
+</section>
+
+<!-- ============================================================ EQUATIONS -->
+<section id="equations" class="sand">
+  <div class="wrap">
+    <p class="eyebrow">The maths</p>
+    <h2>Equations behind each step</h2>
+    <p class="section-lead">Every formula RedRoot uses, in the order the pipeline applies it, with what it means in plain words.</p>
+
+    <h3 class="eq-group">1 · Labels and range</h3>
+    <div class="eq-grid">
+      <div class="eq card"><h4>Training label</h4>
+        <div class="tex">y_i = \begin{cases} 1 &amp; \text{IUCN}_i \in \{\text{CR},\ \text{EN},\ \text{VU}\} \\ 0 &amp; \text{IUCN}_i \in \{\text{NT},\ \text{LC}\} \end{cases}</div>
+        <p>A plant is <b>threatened</b> if the IUCN lists it in one of its three threatened categories. Data Deficient, Not Evaluated and Extinct in the Wild species are left out of training.</p></div>
+      <div class="eq card"><h4>Native-range filter</h4>
+        <div class="tex">\text{keep cell } g \iff \text{TDWG}(g) \in \text{NativeRange}_{\text{WCVP}}(s)</div>
+        <p>A grid cell counts only if the botanical country it falls in is part of the species’ native range in Kew’s checklist. Gardens, farms and introductions elsewhere are dropped.</p></div>
+      <div class="eq card"><h4>Extent of occurrence (EOO)</h4>
+        <div class="tex">\text{EOO} = \text{Area}_{\text{geodesic}}\big(\operatorname{ConvexHull}\{(\lambda_j, \varphi_j)\}_{j=1}^{n}\big)\ \ \text{km}^2</div>
+        <p>The area of the smallest convex polygon around all native-range records (longitude λ, latitude φ), measured on the Earth’s ellipsoid.</p></div>
+      <div class="eq card"><h4>Area of occupancy (AOO)</h4>
+        <div class="tex">\text{AOO} \;\ge\; 4\ \text{km}^2 \times N_{\text{occupied cells}}</div>
+        <p>The IUCN measures occupancy on a 2 × 2 km grid. Each occupied ~2.4 km map cell holds at least one such cell, so this is a lower bound.</p></div>
+      <div class="eq card eq-wide"><h4>IUCN criterion B rule: the baseline we compare against</h4>
+        <div class="tex">\text{category} = \begin{cases} \text{CR} &amp; \text{EOO} &lt; 100 \ \text{ or } \ \text{AOO} &lt; 10 \\ \text{EN} &amp; \text{EOO} &lt; 5{,}000 \ \text{ or } \ \text{AOO} &lt; 500 \\ \text{VU} &amp; \text{EOO} &lt; 20{,}000 \ \text{ or } \ \text{AOO} &lt; 2{,}000 \\ \text{LC/NT} &amp; \text{otherwise} \end{cases} \qquad (\text{km}^2)</div>
+        <p>The IUCN’s range-size thresholds, the standard first screen assessors use (as in the ConR and rCAT tools). RedRoot flags a plant as threatened under this rule if it falls in CR, EN or VU, and ranks plants by smallest AOO first. The real criterion also needs evidence of decline or fragmentation, which records alone can’t show, so this is a preliminary screen.</p></div>
+      <div class="eq card eq-wide"><h4>Log scaling of counts and areas</h4>
+        <div class="tex">\tilde{x} = \log_{10}(1 + x)</div>
+        <p>Range areas and record counts span many orders of magnitude, so going from 10 to 100 records matters as much as from 1,000 to 10,000.</p></div>
+    </div>
+
+    <h3 class="eq-group">2 · The model</h3>
+    <div class="eq-grid">
+      <div class="eq card"><h4>Gradient-boosted trees</h4>
+        <div class="tex">F(\mathbf{x}) = F_0 + \eta \sum_{m=1}^{M} h_m(\mathbf{x}), \qquad p(\mathbf{x}) = \frac{1}{1 + e^{-F(\mathbf{x})}}</div>
+        <p>Each small tree <i>h<sub>m</sub></i> corrects the errors of the trees before it. Learning rate η = 0.04, up to M = 400 trees of at most 15 leaves and at least 15 species per leaf, L2 penalty λ = 1 on leaf values. The sum is turned into a probability with the logistic function.</p></div>
+      <div class="eq card"><h4>Class-weighted log-loss</h4>
+        <div class="tex">\mathcal{L} = -\sum_{i} w_{y_i}\big[\,y_i \log p_i + (1 - y_i)\log(1 - p_i)\,\big], \qquad w_c = \frac{N}{2\,N_c}</div>
+        <p>Threatened plants are rarer, so each counts more: w<sub>1</sub> = 1,619 / (2 × 432) ≈ 1.87 and w<sub>0</sub> = 1,619 / (2 × 1,187) ≈ 0.68. Without this, always guessing “safe” would look accurate.</p></div>
+      <div class="eq card"><h4>Bootstrap ensemble and uncertainty band</h4>
+        <div class="tex">\bar{p}(\mathbf{x}) = \frac{1}{25}\sum_{b=1}^{25} f_b(\mathbf{x}), \qquad \text{band} = \big[P_{10},\ P_{90}\big]\{f_b(\mathbf{x})\}</div>
+        <p>25 models, each trained on a random resample (with replacement) of the training species. The score is their average, and the 10th–90th percentile of their answers is the uncertainty band on each card.</p></div>
+      <div class="eq card"><h4>SHAP explanation of a score</h4>
+        <div class="tex">F(\mathbf{x}) = \phi_0 + \sum_{j=1}^{30} \phi_j(\mathbf{x})</div>
+        <p>The log-odds score is split exactly into a baseline φ<sub>0</sub> plus one contribution φ<sub>j</sub> per feature (TreeSHAP). Life-form and climate contributions are summed into one factor each, and the four largest |φ| are shown as “Why this score”.</p></div>
+    </div>
+
+    <h3 class="eq-group">3 · Validation</h3>
+    <div class="eq-grid">
+      <div class="eq card"><h4>Family-grouped out-of-fold score</h4>
+        <div class="tex">\hat{p}_i^{\,\text{oof}} = \frac{1}{5}\sum_{s=1}^{5} f^{(s)}_{-k_s(i)}(\mathbf{x}_i)</div>
+        <p>Plant families are split into 5 folds. Species <i>i</i> is scored by the model trained without its family’s fold <i>k<sub>s</sub>(i)</i>, averaged over 5 random splits <i>s</i>. Every reported metric uses these scores.</p></div>
+      <div class="eq card"><h4>ROC-AUC</h4>
+        <div class="tex">\text{AUC} = \Pr\big(\hat{p}_i &gt; \hat{p}_j \;\big|\; y_i = 1,\ y_j = 0\big)</div>
+        <p>The chance that a random threatened plant gets a higher score than a random safe one: 0.5 is a coin flip, 1 is perfect. RedRoot: 0.912 ± 0.004; criterion-B rule: 0.884.</p></div>
+      <div class="eq card"><h4>Sensitivity and specificity</h4>
+        <div class="tex">\text{Sens} = \frac{TP}{TP + FN}, \qquad \text{Spec} = \frac{TN}{TN + FP}</div>
+        <p>Sensitivity: share of threatened plants flagged (357 / 432 = 0.83). Specificity: share of safe plants left unflagged (1,017 / 1,187 = 0.86, so 170 false alarms instead of the rule’s 866).</p></div>
+      <div class="eq card"><h4>Screening threshold (Youden’s J)</h4>
+        <div class="tex">t^{*} = \arg\max_{t}\ \big[\text{Sens}(t) + \text{Spec}(t) - 1\big] = 0.29</div>
+        <p>The cut-off that best balances catching threatened plants against false alarms, chosen on out-of-fold scores rather than defaulting to 0.5.</p></div>
+      <div class="eq card"><h4>Assessment yield</h4>
+        <div class="tex">\text{Yield}(k) = \sum_{r=1}^{k} y_{(r)}</div>
+        <p>Threatened species found if assessors work down a ranking and assess the top <i>k</i>. Top 100: RedRoot 97, range rule 84, random 27.</p></div>
+      <div class="eq card"><h4>Permutation importance</h4>
+        <div class="tex">I_j = \text{AUC}(X) - \frac{1}{15}\sum_{r=1}^{15} \text{AUC}\big(X^{(j \text{ shuffled}, r)}\big)</div>
+        <p>How much accuracy on held-out families drops when one feature’s values are shuffled, breaking its link to the label. Used in the feature analysis below.</p></div>
+    </div>
+
+    <h3 class="eq-group">4 · Calibration and ranking</h3>
+    <div class="eq-grid">
+      <div class="eq card"><h4>Isotonic calibration</h4>
+        <div class="tex">g^{*} = \arg\min_{g \ \text{non-decreasing}} \sum_{i} \big(y_i - g(\hat{p}_i)\big)^2</div>
+        <p>Class weighting inflates raw scores. The best step-wise increasing map from score to outcome turns a score into the share of similar assessed plants that are threatened, checked by family-grouped cross-fitting.</p></div>
+      <div class="eq card"><h4>Expected calibration error</h4>
+        <div class="tex">\text{ECE} = \sum_{b=1}^{10} \frac{n_b}{N}\,\big|\,\bar{p}_b - \bar{y}_b\,\big|</div>
+        <p>Scores are split into 10 equal bins; ECE is the average gap between predicted and observed share threatened. Raw 0.052 → calibrated 0.016.</p></div>
+      <div class="eq card"><h4>Priority score</h4>
+        <div class="tex">\text{priority} = p \times \big[(1 - w) + w \cdot u\big], \qquad w \in [0, 1]</div>
+        <p><i>p</i> is the threat probability and <i>u</i> the percentile of recorded medicinal uses. The weight <i>w</i> (slider on the priority list, default 0.5) is a policy choice, since use counts did not predict threat.</p></div>
+      <div class="eq card"><h4>Feature separation (univariate AUC)</h4>
+        <div class="tex">\text{AUC}_j = \Pr\big(x_{ij} &gt; x_{kj} \;\big|\; y_i = 1,\ y_k = 0\big)</div>
+        <p>For one feature on its own: the chance a threatened plant has a higher value than a safe one. Far below 0.5 means threatened plants have <i>smaller</i> values; far above means larger.</p></div>
+    </div>
+  </div>
+</section>
+
+<!-- ============================================================ FEATURE ANALYSIS -->
+<section id="features">
+  <div class="wrap">
+    <p class="eyebrow">Feature analysis</p>
+    <h2>What separates threatened plants from safe ones</h2>
+    <p class="section-lead" id="feat-lead"></p>
+    <div class="abl" id="abl"></div>
+    <div class="feat-grid">
+      <div class="card">
+        <h3>How well each feature separates the two groups on its own</h3>
+        <p class="note feat-hint">Bars run from the centre (0.5, no separation). Left: threatened plants have <b>smaller</b> values. Right: <b>larger</b>. Click a feature for its distribution.</p>
+        <div id="feat-list" class="feat-list" role="listbox" aria-label="Features"></div>
+      </div>
+      <div class="card feat-detail" id="feat-detail"></div>
+    </div>
+    <div class="card feat-imp">
+      <h3>What the trained model relies on</h3>
+      <div id="imp" class="bars"></div>
+      <p class="note">Permutation importance: the drop in ROC-AUC on held-out families when each feature is shuffled (mean of 15 shuffles). Range features overlap heavily, so shuffling one of them costs little while the others carry the same information. That is why area of occupancy looks unimportant here despite separating the groups well on its own.</p>
+    </div>
+  </div>
+</section>
+
+<!-- ============================================================ FINDINGS -->
+<section id="findings" class="sand">
+  <div class="wrap">
+    <p class="eyebrow">Findings</p>
+    <h2>Two things the data revealed</h2>
+    <div class="grid-2">
+      <article class="card">
+        <p class="kicker">Finding 1 · data quality</p>
+        <h3>Synonyms hide threatened plants</h3>
+        <p>GBIF attaches IUCN categories to the name IUCN used. When GBIF calls that name a synonym, the plant shows up as “Not Evaluated”. Kuth is Critically Endangered as <i>Aucklandia costus</i>, but GBIF’s accepted <i>Dolomiaea costus</i> returns nothing.</p>
+        <div class="figrow" id="f1-figs"></div>
+        <p class="note">Status is transferred only from <b>homotypic</b> synonyms. A naive rule would make ashwagandha Critically Endangered via <i>Withania chevalieri</i>, a Cape Verde endemic. That candidate and 21 others are rejected and logged.</p>
+      </article>
+      <article class="card card-red">
+        <p class="kicker">Finding 2 · the blind spot</p>
+        <h3>Range-based screening misses the plants we harvest most</h3>
+        <p id="f2-text"></p>
+        <div class="figrow" id="f2-figs"></div>
+        <p class="note" id="f2-note"></p>
+      </article>
+    </div>
+    <figure class="chart-card">
+      <figcaption>
+        <h3>Range size vs medicinal demand</h3>
+        <p>Each dot is a medicinal species. Threatened species that the model catches are mostly narrow-range endemics with few recorded uses. The ones it misses are widespread and heavily used.</p>
+      </figcaption>
+      <div id="scatter" class="chart"></div>
+      <div class="legend" id="scatter-legend"></div>
+    </figure>
   </div>
 </section>
 
@@ -203,6 +369,7 @@
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/d3@7.9.0/dist/d3.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/marked@12.0.2/marked.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
 <script src="js/app.js"></script>
 </body>
 </html>
